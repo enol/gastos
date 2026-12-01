@@ -126,7 +126,7 @@ svg:has(.seg:hover) .seg:not(:hover){opacity:.55}
 .ghost{position:fixed;z-index:999;pointer-events:none;background:var(--card);box-shadow:0 10px 30px rgba(40,25,10,.25);transform:rotate(-1.5deg);opacity:.96;margin:0}
 body.dragging,body.dragging *{cursor:grabbing!important}
 
-.sum{margin-top:12px;border-top:1px solid var(--line);padding-top:8px}
+.sum{margin-top:10px;border-top:1px solid var(--line);padding-top:8px}
 .sum .kv{background:transparent;padding:4px 6px;margin:0}
 .sum .kv.big b{font-size:16px}
 .real{margin-top:8px;padding:9px 10px;border-radius:12px;background:color-mix(in srgb,var(--inc) 12%,var(--card));border:1px solid color-mix(in srgb,var(--inc) 35%,transparent)}
@@ -645,7 +645,15 @@ function renderBoard(){
       <div class="col-h"><span class="mn">${MONTHS[m]}</span>${now?'<span class="now-tag">hoy</span>':''}<span class="mt">${t.exp?fmt(t.exp):''}</span></div>
       <div class="pie">${donut(slices,{size:150,center:t.exp?fmt0(t.exp):'',sub:'gastado',ctip})}${miniPie(y,m,t.exp)}</div>
       ${slices.length||incRows?`<div class="legend">${slices.sort((a,b)=>b.v-a.v).map(s=>`<div class="lg" data-tip="${esc(s.tip)}"><span class="dot" style="background:${s.c.color}"></span><span class="ln">${esc(s.c.name)}</span><b>${fmt(s.v)}</b><span class="pc">${pct(s.p)}</span></div>`).join('')}${incRows}</div>`:''}
-      <div class="kv"><span>Ahorro mes anterior</span><b>${prev!=null?fmt(prev):'—'}</b></div>
+      <div class="sum">
+        <div class="kv big"><span>Gasto total</span><b>${fmt(t.exp)}</b></div>
+        <div class="kv"><span>Diferencia</span><b class="${t.diff>=0?'pos':'neg'}">${t.exp||t.inc?fmtS(t.diff):'—'}</b></div>
+        <div class="kv"><span>Ahorro mes anterior</span><b>${prev!=null?fmt(prev):'—'}</b></div>
+      </div>
+      <div class="real">
+        <label>Ahorro real <input class="rin" data-m="${m}" data-fk="rin-${m}" value="${real!=null?String(real).replace('.',','):''}" placeholder="${forecast!=null?'≈ '+fmt0(forecast):'0,00 €'}" inputmode="decimal" title="Lo que queda realmente en el banco a final de mes"></label>
+        <div class="rd">${real!=null&&prev!=null?`<span class="${real-prev>=0?'pos':'neg'}">${fmtS(real-prev)}</span> vs mes anterior`:(forecast!=null&&real==null?'Previsto según diferencia: '+fmt(forecast):'')}</div>
+      </div>
       <div class="sec">Movimientos</div>
       <div class="add" data-m="${m}">
         <button class="pick" data-pick="${m}" data-fk="pick-${m}" title="Estado">${ico(dc)}</button>
@@ -655,14 +663,6 @@ function renderBoard(){
         <input class="aa" data-m="${m}" data-fk="aa-${m}" placeholder="0,00 €" inputmode="decimal" autocomplete="off">
       </div>
       <div class="list ${all.length?'':'empty'}" data-m="${m}" data-empty="Sin movimientos">${all.map(entHTML).join('')}</div>
-      <div class="sum">
-        <div class="kv big"><span>Gasto total</span><b>${fmt(t.exp)}</b></div>
-        <div class="kv"><span>Diferencia</span><b class="${t.diff>=0?'pos':'neg'}">${t.exp||t.inc?fmtS(t.diff):'—'}</b></div>
-      </div>
-      <div class="real">
-        <label>Ahorro real <input class="rin" data-m="${m}" data-fk="rin-${m}" value="${real!=null?String(real).replace('.',','):''}" placeholder="${forecast!=null?'≈ '+fmt0(forecast):'0,00 €'}" inputmode="decimal" title="Lo que queda realmente en el banco a final de mes"></label>
-        <div class="rd">${real!=null&&prev!=null?`<span class="${real-prev>=0?'pos':'neg'}">${fmtS(real-prev)}</span> vs mes anterior`:(forecast!=null&&real==null?'Previsto según diferencia: '+fmt(forecast):'')}</div>
-      </div>
     </section>`;
   }
   const b=$('#board');b.innerHTML=html;b.scrollLeft=sl;b.scrollTop=stp;
