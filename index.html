@@ -138,7 +138,7 @@ body.dragging,body.dragging *{cursor:grabbing!important}
 .pos{color:var(--pos)} .neg{color:var(--neg)}
 
 /* ---------- popover / modal ---------- */
-.pop{position:fixed;z-index:500;background:var(--card);border:1px solid var(--line);border-radius:14px;box-shadow:0 12px 40px rgba(40,25,10,.18);padding:6px;width:250px;max-height:70vh;overflow:auto}
+.pop{position:fixed;z-index:800;background:var(--card);border:1px solid var(--line);border-radius:14px;box-shadow:0 12px 40px rgba(40,25,10,.18);padding:6px;width:250px;max-height:70vh;overflow:auto}
 .pop .row{display:flex;align-items:center;gap:8px;padding:5px 6px;border-radius:9px;cursor:pointer}
 .pop .row:hover,.pop .row.sel{background:var(--card2)}
 .pop .row .nm{flex:1}
@@ -155,7 +155,8 @@ body.dragging,body.dragging *{cursor:grabbing!important}
 .fld input,.fld select{border:1px solid var(--line);padding:8px 10px;border-radius:10px;background:var(--card)}
 .fld input:focus,.fld select:focus{border-color:var(--ink)}
 .frow{display:flex;gap:10px}
-.frow>.fld{flex:1}
+.frow>.fld{flex:1;min-width:0}
+.fld select,.fld input{width:100%}
 .seg2{display:flex;background:var(--card2);border-radius:10px;padding:3px;gap:3px}
 .seg2 button{flex:1;border:0;background:none;padding:6px;border-radius:8px;color:var(--mute);font-weight:500}
 .seg2 button.on{background:var(--card);color:var(--ink);box-shadow:var(--shadow)}
@@ -198,7 +199,7 @@ body.dragging,body.dragging *{cursor:grabbing!important}
 .notepop .mfoot{margin-top:8px}
 #tip hr.tipsep{border:0;border-top:1px solid rgba(255,255,255,.3);margin:6px -10px}
 /* autocompletar */
-.acbox{position:fixed;z-index:700;background:var(--card);border:1px solid var(--line);border-radius:10px;box-shadow:0 10px 30px rgba(40,25,10,.18);padding:4px;min-width:200px}
+.acbox{position:fixed;z-index:850;background:var(--card);border:1px solid var(--line);border-radius:10px;box-shadow:0 10px 30px rgba(40,25,10,.18);padding:4px;min-width:200px}
 .acbox div{display:flex;align-items:center;gap:7px;padding:4px 6px;border-radius:7px;cursor:pointer;font-size:13px}
 .acbox div.sel,.acbox div:hover{background:var(--card2)}
 .acbox small{margin-left:auto;color:var(--faint);font-size:11px}
