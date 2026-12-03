@@ -191,6 +191,7 @@ body.dragging,body.dragging *{cursor:grabbing!important}
 .ent:hover .lk:not(.on){opacity:1}
 .ent.ref .ea{color:#257de0}
 .ent.ref .en{color:#3d6fb0}
+.ea .refx{display:block;font-size:10px;font-weight:700;color:var(--pos);line-height:1}
 .ea .refn{display:block;font-size:10px;font-weight:500;color:#257de0;line-height:1}
 .linkpop{width:300px}
 .linkpop .lsearch{width:100%;border:1px solid var(--line);border-radius:9px;padding:6px 9px;margin-bottom:4px;outline:none}
@@ -449,15 +450,20 @@ const norm=s=>String(s||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase(
 const dim=(y,m)=>new Date(y,m+1,0).getDate();
 const dow=(y,m,d)=>DOW[new Date(y,m,d).getDay()];
 const catById=id=>S.cats.find(c=>c.id===id)||S.cats.find(c=>c.id==='otros')||S.cats[0];
-const isInc=e=>!!catById(e.cat).income;
+const isInc=e=>isRef(e)||!!catById(e.cat).income; // una devolución enlazada solo puede aportar ingreso (lo que sobre)
 const vis=e=>!S.hidden.includes(catById(e.cat).id);
 /* reembolsos: un movimiento enlazado (bizum) no cuenta como ingreso y se resta del gasto al que apunta */
 var refIdx=null;
-function getRef(){if(refIdx)return refIdx;const ids=new Set(S.entries.map(e=>e.id));const map={};S.entries.forEach(e=>{if(e.link&&e.link!==e.id&&ids.has(e.link))(map[e.link]=map[e.link]||[]).push(e);});refIdx={map,ids};return refIdx;}
+function getRef(){if(refIdx)return refIdx;const ids=new Set(S.entries.map(e=>e.id));const map={};S.entries.forEach(e=>{if(e.link&&e.link!==e.id&&ids.has(e.link))(map[e.link]=map[e.link]||[]).push(e);});const exc={};const byId=new Map(S.entries.map(e=>[e.id,e]));
+  for(const id in map){const t=byId.get(id),rs=map[id],tot=rs.reduce((a,r)=>a+r.amt,0);
+    if(t&&tot>t.amt+0.004){const last=rs.slice().sort((a,b)=>(a.y*400+a.m*32+a.d)-(b.y*400+b.m*32+b.d)||S.entries.indexOf(a)-S.entries.indexOf(b)).pop();exc[last.id]=Math.round((tot-t.amt)*100)/100;}}
+  refIdx={map,ids,exc};return refIdx;}
+const excessOf=id=>getRef().exc[id]||0;
+const catKey=e=>isRef(e)?(S.cats.find(c=>c.income)||{}).id:catById(e.cat).id;
 const isRef=e=>!!(e&&e.link&&e.link!==e.id&&getRef().ids.has(e.link));
 const refsOf=id=>getRef().map[id]||[];
 const refSum=id=>refsOf(id).reduce((t,r)=>t+r.amt,0);
-function eff(e){if(!e.id)return e.amt;if(isRef(e))return 0;if(!catById(e.cat).income){const r=refSum(e.id);return r?Math.max(0,e.amt-r):e.amt;}return e.amt;}
+function eff(e){if(!e.id)return e.amt;if(isRef(e))return excessOf(e.id);if(!catById(e.cat).income){const r=refSum(e.id);return r?Math.max(0,e.amt-r):e.amt;}return e.amt;}
 const sum=a=>a.reduce((t,e)=>t+eff(e),0);
 const rk=(y,m)=>y+'-'+m;
 function prevKey(y,m){return m===0?rk(y-1,11):rk(y,m-1);}
@@ -648,8 +654,8 @@ function render(){
   $('#bDemo').textContent=hasDemo?'✕ Quitar ejemplo':'✨ Datos de ejemplo';
   $('#bDemo').hidden=!hasDemo&&S.entries.length>0;
   const st=S.view==='stats',pj=S.view==='proj',yr=!st&&!pj;
-  $('#board').hidden=!yr;$('#catrow').hidden=!yr;$('#stats').hidden=!st;$('#proj').hidden=!pj;$('#searchW').hidden=!yr;
-  if(st)renderStats();else if(pj)renderProj();else{renderCatbar();renderBoard();}
+  $('#board').hidden=!yr;$('#catrow').hidden=!(yr||st);$('#stats').hidden=!st;$('#proj').hidden=!pj;$('#searchW').hidden=!yr;
+  if(st){renderStats();renderCatbar();}else if(pj)renderProj();else{renderCatbar();renderBoard();}
 }
 function renderTabs(){
   const yrs=[...S.years].sort((a,b)=>a-b);
@@ -659,9 +665,9 @@ function renderTabs(){
   }).join('')+`<button class="tab tadd" id="addYear" title="Añadir año">+</button><button class="tab tstats ${S.view==='stats'?'on':''}" data-view="stats">📊 Estadísticas</button><button class="tab ${S.view==='proj'?'on':''}" data-view="proj">🔮 Proyecciones</button>`;
 }
 function renderCatbar(){
-  const y=S.year,ye=S.entries.filter(e=>e.y===y);
+  const y=S.view==='stats'?S.statsYear:S.year,ye=S.entries.filter(e=>e.y===y);
   const chips=S.cats.map(c=>{
-    const t=sum(ye.filter(e=>catById(e.cat).id===c.id));const off=S.hidden.includes(c.id);
+    const t=sum(ye.filter(e=>catKey(e)===c.id));const off=S.hidden.includes(c.id);
     return`<button class="chip ${off?'off':''}" data-toggle="${c.id}" title="Ver solo ${esc(c.name)} · Ctrl+clic para añadir más">${ico(c)}<span><span class="cn">${esc(c.name)}</span><span class="cv ${c.income?'pos':''}">${fmt0(t)}</span></span><span class="eye">${off?'◌':'●'}</span></button>`;
   }).join('');
   let exp=0,inc=0;for(let m=0;m<12;m++){const t=mTot(y,m);exp+=t.exp;inc+=t.inc;}
@@ -688,7 +694,7 @@ function renderBoard(){
     let ctip='';if(avgMonth>0&&t.exp>0){const p=(t.exp-avgMonth)/avgMonth*100;ctip=`<b>Total ${MONTHS[m].toLowerCase()}: ${fmt(t.exp)}</b><br><span class="${p>0?'up':'down'}">${p>0?'▲ +':'▼ −'}${Math.abs(p).toFixed(0)}%</span> vs media mensual (${fmt(avgMonth)})`;}
     const prev=S.real[prevKey(y,m)],real=S.real[rk(y,m)];
     const all=ents(y,m).filter(vis);
-    const incCats={};all.filter(isInc).forEach(e=>{const c=catById(e.cat).id;incCats[c]=(incCats[c]||0)+eff(e);});
+    const incCats={};all.filter(isInc).forEach(e=>{const c=catKey(e);incCats[c]=(incCats[c]||0)+eff(e);});
     const incRows=S.cats.filter(c=>c.income&&incCats[c.id]>0).map(c=>`<div class="lg" data-cat="${c.id}" data-tip="${esc(`${esc(c.emoji)} <b>${esc(c.name)}</b><br><b>+${fmt(incCats[c.id])}</b>`)}"><span class="dot" style="background:${c.color}"></span><span class="ln">${esc(c.name)}</span><b class="pos">+${fmt(incCats[c.id])}</b><span class="pc"></span></div>`).join('');
     const dd=draftDay(y,m),dc=draftCat(y,m);
     const forecast=prev!=null?prev+t.diff:null;
@@ -726,10 +732,11 @@ function entHTML(e){
   const c=catById(e.cat),inc=!!c.income;
   const ref=isRef(e),tgt=ref?S.entries.find(x=>x.id===e.link):null,refs=!inc&&!ref?refsOf(e.id):[];
   let tip2='';
-  if(ref)tip2=`<hr class="tipsep"><span style="color:#8fc0ff">↩ Devolución enlazada a <b>${esc(tgt.name)}</b> (${tgt.d} ${MSH[tgt.m]}). No cuenta como ingreso: se resta de ese gasto.</span>`;
-  else if(refs.length)tip2=`<hr class="tipsep">Pagaste <b>${fmt(e.amt)}</b><br>${refs.map(r=>`<span style="color:#8fc0ff">↩ ${esc(r.name)} −${fmt(r.amt)}</span>`).join('<br>')}<br>Tu parte: <b>${fmt(eff(e))}</b>`;
+  const xs=ref?excessOf(e.id):0,over=refs.length?refSum(e.id)-e.amt:0;
+  if(ref)tip2=`<hr class="tipsep"><span style="color:#8fc0ff">↩ Devolución enlazada a <b>${esc(tgt.name)}</b> (${tgt.d} ${MSH[tgt.m]}): se resta de ese gasto.</span>${xs?`<br><span class="down">Te devolvieron ${fmt(xs)} de más: cuentan como ingreso.</span>`:'<br>No cuenta como ingreso.'}`;
+  else if(refs.length)tip2=`<hr class="tipsep">Pagaste <b>${fmt(e.amt)}</b><br>${refs.map(r=>`<span style="color:#8fc0ff">↩ ${esc(r.name)} −${fmt(r.amt)}</span>`).join('<br>')}<br>Tu parte: <b>${fmt(eff(e))}</b>${over>0.004?`<br><span class="down">Sobran ${fmt(over)}: cuentan como ingreso.</span>`:''}`;
   const tipH=`<b>${esc(e.name)}</b>${tip2}${e.note?`<hr class="tipsep">${e.note}`:''}`;
-  const amtH=ref?`↩ ${fmt(e.amt)}`:refs.length?`${fmt(eff(e))}<small class="refn">de ${fmt0(e.amt)}</small>`:`${inc?'+':''}${fmt(e.amt)}`;
+  const amtH=ref?`↩ ${fmt(e.amt)}${xs?`<small class="refx">+${fmt(xs)} de más</small>`:''}`:refs.length?`${fmt(eff(e))}<small class="refn">de ${fmt0(e.amt)}</small>`:`${inc?'+':''}${fmt(e.amt)}`;
   return`<div class="ent ${inc&&!ref?'inc':''} ${ref?'ref':''} ${refs.length?'hasref':''}" data-id="${e.id}" data-tip="${esc(tipH)}">${ico(c)}<span class="en">${esc(e.name)}</span><button class="lk ${ref||refs.length?'on':''}" data-link="${e.id}" tabindex="-1" title="${ref?'Cambiar o quitar enlace':refs.length?'Tiene devoluciones enlazadas':'Enlazar como devolución de un gasto (bizum)'}">${LINK}</button><button class="nt ${e.note?'on':''}" data-note="${e.id}" tabindex="-1" title="${e.note?'Ver/editar nota':'Añadir nota'}">${POSTIT}</button><span class="ed">${e.d}<small>${dow(e.y,e.m,e.d)}</small></span><span class="ea">${amtH}</span><button class="del" data-del="${e.id}" title="Borrar">×</button></div>`;
 }
 function setDraftCat(m,cat){const k=rk(S.year,m);drafts[k]=Object.assign(drafts[k]||{},{cat});const b=$(`[data-pick="${m}"]`);if(b)b.innerHTML=ico(cat);}
@@ -1118,9 +1125,9 @@ function renderStats(){
   if(!yrs.includes(S.statsYear))S.statsYear=S.year;
   const y=S.statsYear;
   const ye=S.entries.filter(e=>e.y===y&&vis(e));
-  const yExp=ye.filter(e=>!isInc(e)&&!isRef(e)),yInc=ye.filter(e=>isInc(e)&&!isRef(e));
+  const yExp=ye.filter(e=>!isInc(e)&&!isRef(e)),yInc=ye.filter(isInc);
   const top=`<div class="st-top"><h2>Estadísticas</h2><div class="seg2" style="width:auto">${yrs.map(v=>`<button data-sy="${v}" class="${v===y?'on':''}" style="padding:6px 14px">${v}</button>`).join('')}</div>
-    ${S.hidden.length?`<span class="hint">Ocultos: ${S.hidden.map(h=>esc(catById(h).name)).join(', ')} · <a href="#" data-showall2>mostrar todo</a></span>`:''}</div>`;
+    ${S.hidden.length?(()=>{const sh=S.cats.filter(c=>!S.hidden.includes(c.id));return`<span class="hint">${sh.length<=S.hidden.length?'Mostrando solo: '+sh.map(c=>esc(c.name)).join(', '):'Ocultos: '+S.hidden.map(h=>esc(catById(h).name)).join(', ')} · <a href="#" data-showall2>mostrar todo</a></span>`;})():''}</div>`;
   if(!ye.length&&!S.entries.length){el.innerHTML=top+`<div class="empty-st">Todavía no hay movimientos. Añade algunos en las columnas de los meses o carga los <b>datos de ejemplo</b> para ver cómo queda.</div>`;bindStatsTop();return;}
   const E=sum(yExp),I=sum(yInc),B=I-E;
   const months=[...new Set(yExp.map(e=>e.m))].length||1;
@@ -1183,7 +1190,7 @@ function renderStats(){
   $('#chTbl').innerHTML=summaryTable(y,expCats,cm,mt);
 }
 function bindStatsTop(){
-  $('#stats').querySelectorAll('[data-sy]').forEach(b=>b.onclick=()=>{S.statsYear=+b.dataset.sy;save();renderStats();});
+  $('#stats').querySelectorAll('[data-sy]').forEach(b=>b.onclick=()=>{S.statsYear=+b.dataset.sy;save();render();});
   const sa=$('#stats').querySelector('[data-showall2]');if(sa)sa.onclick=e=>{e.preventDefault();S.hidden=[];commit();};
 }
 function legendH(items){return`<div class="legend-h">${items.map(c=>`<span><i style="background:${c.color}"></i>${esc(c.name)}</span>`).join('')}</div>`;}
@@ -1385,7 +1392,7 @@ function lastMonths(n){const r=[];let y=TODAY.getFullYear(),m=TODAY.getMonth();f
 function projBase(){
   const P=S.proj,months=lastMonths(12),withData=months.filter(({y,m})=>ents(y,m).length),n=Math.max(1,withData.length);
   const catT={};let inc=0,exp=0;
-  withData.forEach(({y,m})=>ents(y,m).forEach(e=>{const c=catById(e.cat);const v=eff(e);if(c.income)inc+=v;else{exp+=v;catT[c.id]=(catT[c.id]||0)+v;}}));
+  withData.forEach(({y,m})=>ents(y,m).forEach(e=>{const c=catById(e.cat);const v=eff(e);if(isInc(e))inc+=v;else{exp+=v;catT[c.id]=(catT[c.id]||0)+v;}}));
   const catAvg={};for(const k in catT)catAvg[k]=catT[k]/n;
   const keys=Object.keys(S.real).map(k=>k.split('-').map(Number)).sort((a,b)=>a[0]-b[0]||a[1]-b[1]);
   const last=keys.length?keys[keys.length-1]:null;
@@ -1475,10 +1482,10 @@ function renderProj(){
   // prescindible
   $('#pjDisc').innerHTML=hBars(W('#pjDisc'),disc.map(c=>({label:c.name,v:B.catAvg[c.id],color:c.color,tip:`${esc(c.emoji)} <b>${esc(c.name)}</b><br><b>${fmt(B.catAvg[c.id])}</b>/mes de media<br>Recortando un 20%: ${fmt(B.catAvg[c.id]*.2)}/mes · ${fmt0(B.catAvg[c.id]*.2*12)}/año`})));
   // necesario vs prescindible
-  const cm=B.months.map(({y,m})=>{const o={nec:0,disc:0};ents(y,m).forEach(e=>{const c=catById(e.cat);if(c.income)return;if(B.need.has(c.id))o.nec+=eff(e);else o.disc+=eff(e);});return o;});
+  const cm=B.months.map(({y,m})=>{const o={nec:0,disc:0};ents(y,m).forEach(e=>{const c=catById(e.cat);if(isInc(e))return;if(B.need.has(c.id))o.nec+=eff(e);else o.disc+=eff(e);});return o;});
   $('#pjNec').innerHTML=stackChart(W('#pjNec'),cm,[{id:'nec',name:'Necesario',emoji:'🏠',color:'#1f4e9c'},{id:'disc',name:'Prescindible',emoji:'✂️',color:'#f47230'}],0,{s:B.months.map(o=>MSH[o.m]),l:B.months.map(o=>MONTHS[o.m]+' '+o.y)})+legendH([{name:'Necesario',color:'#1f4e9c'},{name:'Prescindible',color:'#f47230'}]);
   // top conceptos prescindibles
-  const byName={};B.months.forEach(({y,m})=>ents(y,m).forEach(e=>{const c=catById(e.cat);if(c.income||B.need.has(c.id))return;const k=norm(e.name);const o=byName[k]||(byName[k]={name:e.name,v:0,n:0,cat:e.cat});o.v+=eff(e);o.n++;}));
+  const byName={};B.months.forEach(({y,m})=>ents(y,m).forEach(e=>{const c=catById(e.cat);if(isInc(e)||B.need.has(c.id))return;const k=norm(e.name);const o=byName[k]||(byName[k]={name:e.name,v:0,n:0,cat:e.cat});o.v+=eff(e);o.n++;}));
   $('#pjTop').innerHTML=hBars(W('#pjTop'),Object.values(byName).sort((a,b)=>b.v-a.v).slice(0,8).map(t=>({label:t.name,v:t.v,color:catById(t.cat).color,tip:`<b>${esc(t.name)}</b><br>${fmt(t.v)} en ${t.n} movimiento${t.n>1?'s':''}<br>${fmt(t.v/12)}/mes de media`})));
   // recurrentes
   const six=lastMonths(6),grp={};six.forEach(({y,m})=>ents(y,m).forEach(e=>{if(isInc(e))return;const k=norm(e.name);const g=grp[k]||(grp[k]={name:e.name,cat:e.cat,ms:new Set(),amts:[]});if(isRef(e))return;g.ms.add(y*12+m);g.amts.push(eff(e));}));
